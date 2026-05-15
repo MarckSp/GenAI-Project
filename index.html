@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>RoomAI — Interior Style Transfer</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#efefeb;--surface:#fff;--border:#e2e2dc;--border-md:#d0d0c8;
+  --accent:#c4f040;--accent-dim:rgba(196,240,64,.13);--accent-dk:#6a8410;
+  --text:#1a1a1a;--muted:#6c6c6c;--faint:#a8a8a8;
+  --side-w:390px;--hdr-h:58px;--r:10px;--r-lg:14px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+
+/* ── Header ────────────────────────────── */
+header{
+  position:fixed;top:0;left:0;right:0;z-index:300;
+  height:var(--hdr-h);background:var(--surface);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 20px;gap:14px;
+}
+.logo{width:32px;height:32px;border-radius:7px;background:var(--accent);
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:11px;color:#1a1a1a;flex-shrink:0}
+.brand-name{font-size:17px;font-weight:700;letter-spacing:-.3px}
+.brand-sub{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:1px}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.api-lbl{font-size:11px;color:var(--muted);white-space:nowrap}
+.api-input{
+  width:290px;height:32px;border:1px solid var(--border);border-radius:8px;
+  background:var(--bg);font-family:'Inter',monospace;font-size:12px;
+  color:var(--text);padding:0 11px;outline:none;transition:border-color .15s}
+.api-input:focus{border-color:var(--accent)}
+.dot{width:8px;height:8px;border-radius:50%;background:#d0d0c8;flex-shrink:0;transition:background .3s}
+.dot.on{background:#46cc58}.dot.err{background:#e84040}
+.hdr-btn{
+  height:32px;padding:0 14px;border:1px solid var(--border);border-radius:8px;
+  background:var(--surface);font-family:'Inter',sans-serif;font-size:12px;
+  font-weight:500;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
+.hdr-btn:hover{background:var(--bg);border-color:var(--border-md)}
+
+/* ── Layout ─────────────────────────────── */
+.app{display:flex;height:calc(100vh - var(--hdr-h));margin-top:var(--hdr-h)}
+
+/* ── Sidebar ────────────────────────────── */
+aside{
+  width:var(--side-w);flex-shrink:0;background:var(--surface);
+  border-right:1px solid var(--border);overflow-y:auto;
+  padding:18px 16px;display:flex;flex-direction:column;gap:20px}
+.sec-lbl{
+  font-size:9.5px;font-weight:600;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--muted);margin-bottom:9px}
+
+/* Upload */
+.upload-box{
+  position:relative;border:1.5px dashed var(--border-md);border-radius:var(--r-lg);
+  overflow:hidden;aspect-ratio:4/3;background:var(--bg);cursor:pointer;
+  transition:border-color .2s;display:flex;align-items:center;justify-content:center}
+.upload-box:hover{border-color:var(--accent)}
+.upload-box input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.upload-ph{text-align:center;padding:18px;pointer-events:none}
+.upload-ph svg{display:block;margin:0 auto 10px}
+.upload-ph p{font-size:13px;color:var(--muted);line-height:1.5}
+.upload-ph strong{color:var(--text)}
+#previewImg{width:100%;height:100%;object-fit:cover;display:none}
+
+/* Style cards */
+.style-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.scard{
+  background:var(--bg);border:1.5px solid var(--border);border-radius:var(--r);
+  padding:10px 6px;text-align:center;cursor:pointer;user-select:none;
+  transition:border-color .15s,background .15s}
+.scard:hover{border-color:var(--border-md)}
+.scard.on{border-color:var(--accent);background:var(--accent-dim)}
+.scard .ico{font-size:20px;display:block;margin-bottom:4px}
+.scard .nm{font-size:12px;font-weight:600;display:block}
+.scard .sub{font-size:10px;color:var(--muted);display:block;margin-top:2px}
+.scard.on .nm{color:var(--accent-dk)}
+
+/* Sliders */
+.slider-stack{display:flex;flex-direction:column;gap:14px}
+.slider-item{display:flex;flex-direction:column;gap:5px}
+.slider-row{display:flex;justify-content:space-between;align-items:center}
+.slider-row .lbl{font-size:13px;font-weight:500}
+.slider-row .val{
+  font-size:11px;font-weight:600;background:var(--accent);color:#1a1a1a;
+  padding:2px 9px;border-radius:99px;min-width:36px;text-align:center}
+.slider-hint{font-size:10px;color:var(--faint)}
+input[type=range]{
+  -webkit-appearance:none;width:100%;height:4px;
+  background:var(--border);border-radius:99px;outline:none}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:15px;height:15px;
+  background:var(--accent);border-radius:50%;cursor:pointer;
+  border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+
+/* Advanced toggle */
+.adv-hdr{
+  display:flex;align-items:center;justify-content:space-between;
+  cursor:pointer;padding:7px 10px;border-radius:var(--r);
+  border:1px solid var(--border);background:var(--bg);
+  transition:background .15s}
+.adv-hdr:hover{background:#e8e8e4}
+.adv-hdr span{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.adv-arrow{font-size:10px;color:var(--faint);transition:transform .2s}
+.adv-arrow.open{transform:rotate(90deg)}
+.adv-body{display:flex;flex-direction:column;gap:14px;margin-top:10px}
+
+/* Seed row */
+.seed-row{display:flex;align-items:center;gap:8px}
+.seed-row .lbl{font-size:13px;font-weight:500;flex:1}
+.seed-display{
+  font-size:12px;font-weight:600;font-family:'Inter',monospace;
+  background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  padding:3px 10px;color:var(--text);min-width:80px;text-align:center}
+.dice-btn{
+  width:28px;height:28px;border:1px solid var(--border);border-radius:6px;
+  background:var(--surface);cursor:pointer;font-size:14px;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .15s,transform .15s}
+.dice-btn:hover{background:var(--bg);transform:rotate(20deg)}
+
+/* Prompt preview */
+.prompt-preview{
+  background:var(--bg);border:1px solid var(--border);border-radius:var(--r);
+  padding:10px 12px;font-size:11px;color:var(--muted);
+  line-height:1.6;max-height:72px;overflow:hidden;
+  position:relative;transition:max-height .3s}
+.prompt-preview.expanded{max-height:200px}
+.prompt-expand{
+  font-size:10px;color:var(--accent-dk);cursor:pointer;
+  font-weight:600;margin-top:4px;display:inline-block}
+
+/* Buttons */
+.gen-btn{
+  width:100%;padding:13px;background:var(--accent);color:#1a1a1a;
+  font-family:'Inter',sans-serif;font-size:14px;font-weight:700;
+  border:none;border-radius:var(--r);cursor:pointer;
+  transition:background .15s,transform .1s,opacity .15s}
+.gen-btn:hover:not(:disabled){background:#d6f858}
+.gen-btn:active:not(:disabled){transform:scale(.98)}
+.gen-btn:disabled{opacity:.38;cursor:not-allowed}
+.all-btn{
+  width:100%;padding:9px;background:var(--surface);color:var(--text);
+  font-family:'Inter',sans-serif;font-size:13px;font-weight:600;
+  border:1.5px solid var(--border);border-radius:var(--r);cursor:pointer;
+  transition:background .15s,border-color .15s}
+.all-btn:hover:not(:disabled){background:var(--bg);border-color:var(--border-md)}
+.all-btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* ── Main content ───────────────────────── */
+.content{
+  flex:1;overflow-y:auto;padding:18px;
+  display:flex;flex-direction:column;gap:14px;min-width:0}
+
+/* View toggle */
+.view-row{display:flex;align-items:center;gap:8px;display:none}
+.view-row.show{display:flex}
+.vt-seg{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.vt-btn{
+  padding:5px 14px;font-size:11px;font-weight:600;cursor:pointer;
+  background:var(--surface);border:none;color:var(--muted);
+  transition:background .15s,color .15s}
+.vt-btn.on{background:var(--accent);color:#1a1a1a}
+.view-row .spacer{flex:1}
+
+/* Panels */
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1;min-height:0}
+.panel{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r-lg);overflow:hidden;
+  display:flex;flex-direction:column;min-height:400px}
+.panel-hdr{
+  padding:9px 13px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:8px;flex-shrink:0}
+.panel-title{
+  font-size:9.5px;font-weight:600;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--muted)}
+.panel-acts{margin-left:auto;display:flex;gap:6px;align-items:center}
+.time-badge{
+  font-size:11px;font-weight:600;color:var(--muted);
+  background:var(--bg);border:1px solid var(--border);
+  border-radius:99px;padding:2px 9px;display:none}
+.pill{
+  height:24px;padding:0 9px;border:1px solid var(--border);border-radius:99px;
+  background:var(--surface);font-size:11px;font-weight:500;cursor:pointer;
+  display:none;align-items:center;gap:4px;transition:background .15s,border-color .15s}
+.pill:hover{background:var(--bg)}
+.pill.on{background:var(--accent);border-color:var(--accent);color:#1a1a1a}
+.panel-body{
+  flex:1;background:var(--bg);position:relative;
+  display:flex;align-items:center;justify-content:center;overflow:hidden}
+.panel-body img{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:cover;display:none;cursor:zoom-in}
+.panel-ph{text-align:center;padding:40px}
+.panel-ph p{font-size:13px;color:var(--faint)}
+.spin-wrap{
+  position:absolute;inset:0;background:rgba(255,255,255,.82);
+  backdrop-filter:blur(4px);display:none;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;z-index:10}
+.spin-wrap.on{display:flex}
+.spinner{
+  width:34px;height:34px;border:3px solid var(--border);
+  border-top-color:var(--accent);border-radius:50%;
+  animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin-wrap p{font-size:13px;color:var(--muted);font-weight:500}
+.step-counter{font-size:11px;color:var(--faint);margin-top:-8px}
+
+/* ── Compare view ───────────────────────── */
+.compare-panel{
+  display:none;background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r-lg);overflow:hidden;flex:1;min-height:400px;
+  flex-direction:column}
+.compare-panel.show{display:flex}
+.compare-body{flex:1;position:relative;overflow:hidden;cursor:ew-resize;user-select:none}
+.cmp-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cmp-after{position:absolute;inset:0;overflow:hidden}
+.cmp-after img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
+.cmp-handle{
+  position:absolute;top:0;bottom:0;width:2px;background:var(--accent);
+  cursor:ew-resize;z-index:10;transform:translateX(-1px)}
+.cmp-handle::before,.cmp-handle::after{
+  content:'';position:absolute;left:50%;transform:translateX(-50%);
+  width:36px;height:36px;background:var(--accent);border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.cmp-handle::before{top:calc(50% - 18px)}
+.cmp-handle::after{
+  content:'⟺';top:calc(50% - 18px);
+  font-size:14px;color:#1a1a1a;font-weight:700;
+  display:flex;align-items:center;justify-content:center;
+  background:transparent;box-shadow:none;width:36px;height:36px}
+.cmp-label{
+  position:absolute;top:10px;font-size:10px;font-weight:600;
+  letter-spacing:.08em;text-transform:uppercase;
+  background:rgba(0,0,0,.5);color:#fff;padding:3px 10px;border-radius:99px}
+.cmp-label.left{left:14px}
+.cmp-label.right{right:14px}
+
+/* ── History strip ───────────────────────── */
+.hist-strip{
+  display:none;gap:10px;overflow-x:auto;padding:2px 0;
+  scrollbar-width:thin}
+.hist-strip.show{display:flex}
+.hist-item{
+  flex-shrink:0;width:120px;cursor:pointer;
+  border:1.5px solid var(--border);border-radius:var(--r);
+  overflow:hidden;background:var(--surface);
+  transition:border-color .15s,transform .15s}
+.hist-item:hover{border-color:var(--accent);transform:translateY(-2px)}
+.hist-item.active{border-color:var(--accent)}
+.hist-thumb{width:120px;height:80px;object-fit:cover;display:block}
+.hist-info{
+  padding:5px 7px;border-top:1px solid var(--border);
+  display:flex;justify-content:space-between;align-items:center}
+.hist-info .hs{font-size:10px;font-weight:600;text-transform:capitalize;color:var(--text)}
+.hist-info .ht{font-size:10px;color:var(--faint)}
+
+/* ── Pipeline info ───────────────────────── */
+.pipe-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r-lg);overflow:hidden;flex-shrink:0}
+.pipe-hdr{
+  padding:8px 14px;border-bottom:1px solid var(--border);
+  font-size:9.5px;font-weight:600;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--muted)}
+.pipe-row{display:grid;grid-template-columns:repeat(7,1fr)}
+.metric{padding:10px 12px;border-right:1px solid var(--border)}
+.metric:last-child{border-right:none}
+.metric .ml{
+  font-size:8.5px;font-weight:600;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--faint);margin-bottom:3px}
+.metric .mv{font-size:14px;font-weight:600}
+
+/* ── Zoom modal ──────────────────────────── */
+.modal{
+  position:fixed;inset:0;z-index:500;
+  background:rgba(0,0,0,.85);backdrop-filter:blur(6px);
+  display:none;align-items:center;justify-content:center}
+.modal.show{display:flex}
+.modal-img{
+  max-width:90vw;max-height:90vh;border-radius:var(--r-lg);
+  box-shadow:0 20px 60px rgba(0,0,0,.5);object-fit:contain}
+.modal-close{
+  position:absolute;top:20px;right:24px;
+  width:36px;height:36px;border:none;border-radius:50%;
+  background:rgba(255,255,255,.15);color:#fff;font-size:18px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:background .15s}
+.modal-close:hover{background:rgba(255,255,255,.28)}
+.modal-info{
+  position:absolute;bottom:20px;left:50%;transform:translateX(-50%);
+  background:rgba(0,0,0,.6);color:#fff;border-radius:99px;
+  padding:6px 18px;font-size:12px;font-weight:500;white-space:nowrap}
+</style>
+</head>
+<body>
+
+<!-- ── Header ───────────────────────────────────────────────────── -->
+<header>
+  <div class="logo">AI</div>
+  <div>
+    <div class="brand-name">RoomAI</div>
+    <div class="brand-sub">Stable Diffusion + LoRA + ControlNet</div>
+  </div>
+  <div class="hdr-right">
+    <span class="api-lbl">ngrok URL</span>
+    <input class="api-input" id="apiUrl" type="text" placeholder="https://xxxx.ngrok-free.app" spellcheck="false"/>
+    <div class="dot" id="dot"></div>
+    <button class="hdr-btn" id="testBtn">Test Connection</button>
+  </div>
+</header>
+
+<div class="app">
+
+<!-- ── Sidebar ──────────────────────────────────────────────────── -->
+<aside>
+
+  <!-- 1. Upload -->
+  <div>
+    <p class="sec-lbl">Upload Room</p>
+    <div class="upload-box" id="uploadBox">
+      <input type="file" id="fileInput" accept="image/*"/>
+      <div class="upload-ph" id="uploadPh">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#b0b0a8" stroke-width="1.4">
+          <rect x="3" y="3" width="18" height="18" rx="3"/>
+          <circle cx="8.5" cy="8.5" r="1.5" fill="#b0b0a8" stroke="none"/>
+          <polyline points="21 15 16 10 5 21"/>
+        </svg>
+        <p><strong>Click to upload</strong> or drag &amp; drop<br/>Any room photo</p>
+      </div>
+      <img id="previewImg" alt="Room preview"/>
+    </div>
+  </div>
+
+  <!-- 2. Style -->
+  <div>
+    <p class="sec-lbl">Select Style</p>
+    <div class="style-grid" id="styleGrid">
+      <div class="scard on" data-style="japanese">
+        <span class="ico">🍃</span>
+        <span class="nm">Japanese</span>
+        <span class="sub">Zen + Wabi Sabi</span>
+      </div>
+      <div class="scard" data-style="nordic">
+        <span class="ico">❄️</span>
+        <span class="nm">Nordic</span>
+        <span class="sub">Scandinavian</span>
+      </div>
+      <div class="scard" data-style="industrial">
+        <span class="ico">⚙️</span>
+        <span class="nm">Industrial</span>
+        <span class="sub">Urban Loft</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Core settings -->
+  <div>
+    <p class="sec-lbl">Settings</p>
+    <div class="slider-stack">
+      <div class="slider-item">
+        <div class="slider-row">
+          <span class="lbl">Style Intensity</span>
+          <span class="val" id="strVal">0.75</span>
+        </div>
+        <input type="range" id="strSlider" min="0.30" max="0.90" step="0.05" value="0.75"/>
+        <span class="slider-hint">Subtle (0.30) → Dramatic (0.90)</span>
+      </div>
+      <div class="slider-item">
+        <div class="slider-row">
+          <span class="lbl">Structure Lock</span>
+          <span class="val" id="cnetVal">0.65</span>
+        </div>
+        <input type="range" id="cnetSlider" min="0.30" max="0.90" step="0.05" value="0.65"/>
+        <span class="slider-hint">Loose (0.30) → Locked layout (0.90)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Advanced (collapsible) -->
+  <div>
+    <div class="adv-hdr" id="advHdr">
+      <span>Advanced</span>
+      <span class="adv-arrow" id="advArrow">▸</span>
+    </div>
+    <div class="adv-body" id="advBody" style="display:none">
+      <!-- Steps -->
+      <div class="slider-item">
+        <div class="slider-row">
+          <span class="lbl">Inference Steps</span>
+          <span class="val" id="stepsVal">30</span>
+        </div>
+        <input type="range" id="stepsSlider" min="10" max="50" step="5" value="30"/>
+        <span class="slider-hint">Fast (10) → High quality (50)</span>
+      </div>
+      <!-- Guidance -->
+      <div class="slider-item">
+        <div class="slider-row">
+          <span class="lbl">Guidance Scale</span>
+          <span class="val" id="guidVal">7.5</span>
+        </div>
+        <input type="range" id="guidSlider" min="4" max="15" step="0.5" value="7.5"/>
+        <span class="slider-hint">Creative (4) → Prompt-strict (15)</span>
+      </div>
+      <!-- Seed -->
+      <div class="slider-item">
+        <div class="slider-row" style="margin-bottom:2px">
+          <span class="lbl">Seed</span>
+        </div>
+        <div class="seed-row">
+          <div class="seed-display" id="seedDisplay">42</div>
+          <button class="dice-btn" id="diceBtn" title="Randomise seed">🎲</button>
+          <span class="slider-hint" style="flex:1;margin:0">Fixed → Random variation</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Prompt preview -->
+  <div>
+    <p class="sec-lbl">Active Prompt</p>
+    <div class="prompt-preview" id="promptPreview">
+      a photo of a Japanese-style interior design room, wabi-sabi aesthetic, natural wood, tatami floor, low furniture, minimalist, high quality interior photography
+    </div>
+    <span class="prompt-expand" id="promptExpand">Show more ▾</span>
+  </div>
+
+  <!-- 6. Buttons -->
+  <button class="gen-btn" id="genBtn" disabled>Generate Interior →</button>
+  <button class="all-btn" id="allBtn" disabled>⚡ Try All 3 Styles</button>
+
+</aside>
+
+<!-- ── Main content ──────────────────────────────────────────────── -->
+<section class="content">
+
+  <!-- View toggle (appears after first result) -->
+  <div class="view-row" id="viewRow">
+    <div class="vt-seg">
+      <button class="vt-btn on" id="vtSplit">Split View</button>
+      <button class="vt-btn" id="vtCompare">⟺ Compare</button>
+    </div>
+    <div class="spacer"></div>
+    <span style="font-size:11px;color:var(--faint)" id="viewHint">Click image to zoom</span>
+  </div>
+
+  <!-- Split view (default) -->
+  <div class="panels" id="splitView">
+    <!-- Original -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Original Room</span>
+      </div>
+      <div class="panel-body">
+        <div class="panel-ph" id="origPh"><p>Upload a photo to preview it here</p></div>
+        <img id="origImg" alt="Original room"/>
+      </div>
+    </div>
+    <!-- Result -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">AI Generated Result</span>
+        <div class="panel-acts">
+          <span class="time-badge" id="timeBadge"></span>
+          <button class="pill" id="depthBtn">🗺 Depth</button>
+          <button class="pill" id="dlBtn">↓ Download</button>
+        </div>
+      </div>
+      <div class="panel-body" id="resultBody">
+        <div class="panel-ph" id="resultPh"><p>Your redesigned room will appear here</p></div>
+        <img id="resultImg" alt="Generated result"/>
+        <img id="depthImg" alt="Depth map" style="opacity:.88"/>
+        <div class="spin-wrap" id="loader">
+          <div class="spinner"></div>
+          <p id="loaderMsg">Analysing room structure...</p>
+          <p class="step-counter" id="stepCounter"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compare view (hidden until toggled) -->
+  <div class="compare-panel" id="compareView">
+    <div class="panel-hdr">
+      <span class="panel-title">Before / After Comparison</span>
+      <div class="panel-acts">
+        <span style="font-size:11px;color:var(--faint)">Drag the handle ⟺</span>
+      </div>
+    </div>
+    <div class="compare-body" id="compareBody">
+      <img class="cmp-img" id="cmpBefore" alt="Before"/>
+      <div class="cmp-after" id="cmpAfter">
+        <img id="cmpAfterImg" alt="After"/>
+      </div>
+      <div class="cmp-handle" id="cmpHandle"></div>
+      <span class="cmp-label left">Original</span>
+      <span class="cmp-label right" id="cmpStyleLabel">Generated</span>
+    </div>
+  </div>
+
+  <!-- History strip -->
+  <div class="hist-strip" id="histStrip"></div>
+
+  <!-- Pipeline info -->
+  <div class="pipe-card">
+    <div class="pipe-hdr">Pipeline Info</div>
+    <div class="pipe-row">
+      <div class="metric"><div class="ml">Base Model</div><div class="mv">SD 1.5</div></div>
+      <div class="metric"><div class="ml">Fine-Tuning</div><div class="mv">LoRA r=32</div></div>
+      <div class="metric"><div class="ml">Structure</div><div class="mv">ControlNet</div></div>
+      <div class="metric"><div class="ml">Depth</div><div class="mv">MiDaS</div></div>
+      <div class="metric"><div class="ml">Steps</div><div class="mv" id="pipeSteps">30</div></div>
+      <div class="metric"><div class="ml">Guidance</div><div class="mv" id="pipeGuid">7.5</div></div>
+      <div class="metric"><div class="ml">Gen Time</div><div class="mv" id="pipeTime">—</div></div>
+    </div>
+  </div>
+
+</section>
+</div>
+
+<!-- ── Zoom modal ────────────────────────────────────────────────── -->
+<div class="modal" id="modal">
+  <img class="modal-img" id="modalImg" alt="Zoomed result"/>
+  <button class="modal-close" id="modalClose">✕</button>
+  <div class="modal-info" id="modalInfo"></div>
+</div>
+
+<script>
+// ── Style prompts (mirrors api_server STYLE_PROMPTS) ─────────────────
+const STYLE_PROMPTS = {
+  japanese:   'a photo of a Japanese-style interior design room, wabi-sabi aesthetic, natural wood, tatami floor, low furniture, minimalist, high quality interior photography',
+  nordic:     'a photo of a Nordic Scandinavian-style interior design room, white walls, light wood, hygge atmosphere, clean lines, minimal decor, high quality interior photography',
+  industrial: 'a photo of an industrial-style interior design room, exposed brick, metal pipes, concrete floor, urban loft aesthetic, high quality interior photography',
+};
+
+// ── State ────────────────────────────────────────────────────────────
+let imgB64 = null, currentStyle = 'japanese', depthB64 = null;
+let showDepth = false, inCompare = false, seed = 42;
+const history = [];  // [{imgSrc, style, time, depthSrc}]
+
+// ── DOM refs ─────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const apiInput    = $('apiUrl');
+const dot         = $('dot');
+const testBtn     = $('testBtn');
+const fileInput   = $('fileInput');
+const previewImg  = $('previewImg');
+const uploadPh    = $('uploadPh');
+const styleGrid   = $('styleGrid');
+const strSlider   = $('strSlider');   const strVal   = $('strVal');
+const cnetSlider  = $('cnetSlider');  const cnetVal  = $('cnetVal');
+const stepsSlider = $('stepsSlider'); const stepsVal = $('stepsVal');
+const guidSlider  = $('guidSlider');  const guidVal  = $('guidVal');
+const seedDisplay = $('seedDisplay');
+const genBtn      = $('genBtn');
+const allBtn      = $('allBtn');
+const origPh      = $('origPh');      const origImg  = $('origImg');
+const resultPh    = $('resultPh');    const resultImg = $('resultImg');
+const depthImg    = $('depthImg');
+const loader      = $('loader');      const loaderMsg = $('loaderMsg');
+const timeBadge   = $('timeBadge');
+const depthBtn    = $('depthBtn');    const dlBtn    = $('dlBtn');
+const pipeTime    = $('pipeTime');    const pipeSteps = $('pipeSteps');
+const pipeGuid    = $('pipeGuid');
+const viewRow     = $('viewRow');
+const splitView   = $('splitView');
+const compareView = $('compareView');
+const cmpBefore   = $('cmpBefore');
+const cmpAfterImg = $('cmpAfterImg');
+const cmpHandle   = $('cmpHandle');
+const cmpAfter    = $('cmpAfter');
+const histStrip   = $('histStrip');
+const modal       = $('modal');
+const modalImg    = $('modalImg');
+const modalInfo   = $('modalInfo');
+const promptPrev  = $('promptPreview');
+const stepCounter = $('stepCounter');
+
+// ── Persist URL ───────────────────────────────────────────────────────
+apiInput.value = localStorage.getItem('roomai_url') || '';
+apiInput.addEventListener('input', () => localStorage.setItem('roomai_url', apiInput.value.trim()));
+
+// ── Test connection ───────────────────────────────────────────────────
+testBtn.addEventListener('click', async () => {
+  const url = apiInput.value.trim().replace(/\/$/, '');
+  if (!url) return;
+  testBtn.textContent = 'Testing...'; testBtn.disabled = true; dot.className = 'dot';
+  try {
+    const r = await fetch(url + '/', { headers: { 'ngrok-skip-browser-warning': 'true' } });
+    if (r.ok) {
+      dot.className = 'dot on'; testBtn.textContent = 'Connected ✓';
+      localStorage.setItem('roomai_url', url);
+    } else { dot.className = 'dot err'; testBtn.textContent = 'Failed ✕'; }
+  } catch { dot.className = 'dot err'; testBtn.textContent = 'Error ✕'; }
+  setTimeout(() => { testBtn.textContent = 'Test Connection'; testBtn.disabled = false; }, 2200);
+});
+
+// ── File upload + drag-and-drop ───────────────────────────────────────
+fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
+function loadFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    imgB64 = ev.target.result.split(',')[1];
+    previewImg.src = ev.target.result; previewImg.style.display = 'block';
+    uploadPh.style.display = 'none';
+    origImg.src = ev.target.result; origImg.style.display = 'block';
+    origPh.style.display = 'none';
+    genBtn.disabled = false; allBtn.disabled = false;
+  };
+  reader.readAsDataURL(file);
+}
+const uploadBox = $('uploadBox');
+uploadBox.addEventListener('dragover', e => { e.preventDefault(); uploadBox.style.borderColor = 'var(--accent)'; });
+uploadBox.addEventListener('dragleave', () => uploadBox.style.borderColor = '');
+uploadBox.addEventListener('drop', e => {
+  e.preventDefault(); uploadBox.style.borderColor = '';
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) loadFile(f);
+});
+
+// ── Style selection ───────────────────────────────────────────────────
+styleGrid.querySelectorAll('.scard').forEach(card => {
+  card.addEventListener('click', () => {
+    styleGrid.querySelectorAll('.scard').forEach(c => c.classList.remove('on'));
+    card.classList.add('on');
+    currentStyle = card.dataset.style;
+    updatePromptPreview();
+  });
+});
+
+function updatePromptPreview() {
+  promptPrev.textContent = STYLE_PROMPTS[currentStyle];
+}
+updatePromptPreview();
+
+// ── Prompt expand ─────────────────────────────────────────────────────
+let promptExpanded = false;
+$('promptExpand').addEventListener('click', () => {
+  promptExpanded = !promptExpanded;
+  promptPrev.classList.toggle('expanded', promptExpanded);
+  $('promptExpand').textContent = promptExpanded ? 'Show less ▴' : 'Show more ▾';
+});
+
+// ── Sliders ───────────────────────────────────────────────────────────
+strSlider.addEventListener('input',   () => strVal.textContent   = strSlider.value);
+cnetSlider.addEventListener('input',  () => cnetVal.textContent  = cnetSlider.value);
+stepsSlider.addEventListener('input', () => { stepsVal.textContent = stepsSlider.value; pipeSteps.textContent = stepsSlider.value; });
+guidSlider.addEventListener('input',  () => { guidVal.textContent  = guidSlider.value;  pipeGuid.textContent  = guidSlider.value; });
+
+// ── Advanced toggle ───────────────────────────────────────────────────
+$('advHdr').addEventListener('click', () => {
+  const body = $('advBody');
+  const open = body.style.display !== 'none';
+  body.style.display = open ? 'none' : 'flex';
+  $('advArrow').textContent = open ? '▸' : '▾';
+  $('advArrow').classList.toggle('open', !open);
+});
+
+// ── Seed control ──────────────────────────────────────────────────────
+$('diceBtn').addEventListener('click', () => {
+  seed = Math.floor(Math.random() * 999999) + 1;
+  seedDisplay.textContent = seed;
+  seedDisplay.style.color = 'var(--accent-dk)';
+  setTimeout(() => seedDisplay.style.color = '', 600);
+});
+
+// ── Depth map toggle ──────────────────────────────────────────────────
+depthBtn.addEventListener('click', () => {
+  showDepth = !showDepth;
+  depthBtn.classList.toggle('on', showDepth);
+  resultImg.style.display = showDepth ? 'none' : 'block';
+  depthImg.style.display  = showDepth ? 'block' : 'none';
+  if (inCompare) { cmpAfterImg.src = showDepth ? ('data:image/jpeg;base64,' + depthB64) : resultImg.src; }
+});
+
+// ── Download ──────────────────────────────────────────────────────────
+dlBtn.addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = resultImg.src;
+  a.download = `roomai_${currentStyle}_seed${seed}_${Date.now()}.jpg`;
+  a.click();
+});
+
+// ── View toggle ───────────────────────────────────────────────────────
+$('vtSplit').addEventListener('click', () => activateView('split'));
+$('vtCompare').addEventListener('click', () => activateView('compare'));
+
+function activateView(mode) {
+  inCompare = mode === 'compare';
+  splitView.style.display   = inCompare ? 'none' : 'grid';
+  compareView.classList.toggle('show', inCompare);
+  $('vtSplit').classList.toggle('on', !inCompare);
+  $('vtCompare').classList.toggle('on', inCompare);
+  if (inCompare && imgB64 && resultImg.src) {
+    cmpBefore.src = origImg.src;
+    cmpAfterImg.src = resultImg.src;
+    $('cmpStyleLabel').textContent = currentStyle;
+    initCompareHandle();
+  }
+}
+
+// ── Before/After drag handle ──────────────────────────────────────────
+function initCompareHandle() {
+  setHandlePos(50);
+}
+
+function setHandlePos(pct) {
+  cmpHandle.style.left = pct + '%';
+  cmpAfter.style.width = (100 - pct) + '%';
+  cmpAfter.style.right = '0';
+  cmpAfter.style.left = 'auto';
+}
+
+let dragging = false;
+cmpHandle.addEventListener('mousedown', e => { dragging = true; e.preventDefault(); });
+cmpHandle.addEventListener('touchstart', e => { dragging = true; e.preventDefault(); }, { passive: false });
+document.addEventListener('mouseup', () => dragging = false);
+document.addEventListener('touchend', () => dragging = false);
+document.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  moveHandle(e.clientX);
+});
+document.addEventListener('touchmove', e => {
+  if (!dragging) return;
+  moveHandle(e.touches[0].clientX);
+}, { passive: true });
+function moveHandle(clientX) {
+  const body = $('compareBody');
+  const rect = body.getBoundingClientRect();
+  let pct = ((clientX - rect.left) / rect.width) * 100;
+  pct = Math.max(3, Math.min(97, pct));
+  setHandlePos(pct);
+}
+
+// ── Zoom modal ────────────────────────────────────────────────────────
+[resultImg, $('cmpAfterImg')].forEach(img => {
+  img.addEventListener('click', () => {
+    if (!img.src) return;
+    modalImg.src = img.src;
+    modalInfo.textContent = `${currentStyle} style · seed ${seed} · ${pipeTime.textContent}`;
+    modal.classList.add('show');
+  });
+});
+origImg.addEventListener('click', () => {
+  modalImg.src = origImg.src; modalInfo.textContent = 'Original Room';
+  modal.classList.add('show');
+});
+$('modalClose').addEventListener('click', () => modal.classList.remove('show'));
+modal.addEventListener('click', e => { if (e.target === modal) modal.classList.remove('show'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') modal.classList.remove('show'); });
+
+// ── History strip ─────────────────────────────────────────────────────
+function addHistory(imgSrc, style, time, depthSrc) {
+  history.unshift({ imgSrc, style, time, depthSrc });
+  if (history.length > 6) history.pop();
+  renderHistory();
+  histStrip.classList.add('show');
+}
+function renderHistory() {
+  histStrip.innerHTML = history.map((h, i) => `
+    <div class="hist-item${i===0?' active':''}" onclick="loadFromHistory(${i})">
+      <img class="hist-thumb" src="${h.imgSrc}" alt="${h.style}"/>
+      <div class="hist-info">
+        <span class="hs">${h.style}</span>
+        <span class="ht">${h.time}s</span>
+      </div>
+    </div>`).join('');
+}
+function loadFromHistory(i) {
+  const h = history[i];
+  resultImg.src = h.imgSrc; resultImg.style.display = 'block';
+  resultPh.style.display = 'none';
+  if (h.depthSrc) { depthImg.src = h.depthSrc; depthImg.style.display = 'none'; depthBtn.style.display = 'flex'; }
+  if (inCompare) { cmpAfterImg.src = h.imgSrc; }
+  histStrip.querySelectorAll('.hist-item').forEach((el, idx) => el.classList.toggle('active', idx === i));
+}
+window.loadFromHistory = loadFromHistory;
+
+// ── Loader ────────────────────────────────────────────────────────────
+const MSGS = [
+  'Analysing room structure...', 'Computing depth map...',
+  'Applying LoRA weights...', 'Running diffusion steps...',
+  'Finalising render...',
+];
+let msgTimer, stepTimer, fakeStep = 0;
+function startLoader(totalSteps) {
+  let i = 0; loaderMsg.textContent = MSGS[0];
+  msgTimer = setInterval(() => { i=(i+1)%MSGS.length; loaderMsg.textContent = MSGS[i]; }, 2000);
+  fakeStep = 0;
+  stepCounter.textContent = `Step 0 / ${totalSteps}`;
+  stepTimer = setInterval(() => {
+    fakeStep = Math.min(fakeStep + 1, totalSteps - 1);
+    stepCounter.textContent = `Step ${fakeStep} / ${totalSteps}`;
+  }, (totalSteps * 500) / totalSteps);
+  loader.classList.add('on');
+}
+function stopLoader(totalSteps) {
+  clearInterval(msgTimer); clearInterval(stepTimer);
+  stepCounter.textContent = `Step ${totalSteps} / ${totalSteps}`;
+  loader.classList.remove('on');
+}
+
+// ── Core generate fn ──────────────────────────────────────────────────
+async function runGenerate(styleOverride) {
+  const url = apiInput.value.trim().replace(/\/$/, '');
+  if (!url) { alert('Enter your ngrok URL and click Test Connection first.'); return null; }
+  if (!imgB64) return null;
+
+  const usedStyle = styleOverride || currentStyle;
+  const steps = parseInt(stepsSlider.value);
+
+  const res = await fetch(url + '/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
+    body: JSON.stringify({
+      image: imgB64, style: usedStyle,
+      strength: parseFloat(strSlider.value),
+      controlnet_scale: parseFloat(cnetSlider.value),
+      guidance: parseFloat(guidSlider.value),
+      steps, seed,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+// ── Generate button ───────────────────────────────────────────────────
+genBtn.addEventListener('click', async () => {
+  const steps = parseInt(stepsSlider.value);
+  genBtn.disabled = true; allBtn.disabled = true;
+  genBtn.textContent = 'Generating...';
+  resultImg.style.display = 'none'; depthImg.style.display = 'none';
+  resultPh.style.display = 'none'; timeBadge.style.display = 'none';
+  depthBtn.style.display = 'none'; dlBtn.style.display = 'none';
+  showDepth = false; depthBtn.classList.remove('on');
+  startLoader(steps);
+
+  const t0 = Date.now();
+  try {
+    const data = await runGenerate();
+    stopLoader(steps);
+
+    const secs = data.gen_time != null ? data.gen_time.toFixed(1) : ((Date.now()-t0)/1000).toFixed(1);
+
+    // Update result panel
+    resultImg.src = 'data:image/jpeg;base64,' + data.image;
+    resultImg.style.display = 'block';
+
+    if (data.depth_map) {
+      depthB64 = data.depth_map;
+      depthImg.src = 'data:image/jpeg;base64,' + data.depth_map;
+      depthBtn.style.display = 'flex';
+    }
+    timeBadge.textContent = secs + 's'; timeBadge.style.display = '';
+    dlBtn.style.display = 'flex';
+    pipeTime.textContent = secs + 's';
+    pipeSteps.textContent = steps;
+    pipeGuid.textContent = guidSlider.value;
+
+    // Update compare view
+    cmpBefore.src = origImg.src; cmpAfterImg.src = resultImg.src;
+    $('cmpStyleLabel').textContent = currentStyle;
+
+    // Show view toggle + add to history
+    viewRow.classList.add('show');
+    addHistory('data:image/jpeg;base64,' + data.image, currentStyle, secs,
+               data.depth_map ? 'data:image/jpeg;base64,' + data.depth_map : null);
+
+    // Reset to split view
+    if (inCompare) activateView('split');
+
+  } catch (err) {
+    stopLoader(steps);
+    resultPh.style.display = '';
+    resultPh.querySelector('p').textContent = '⚠ ' + err.message;
+  }
+  genBtn.disabled = false; allBtn.disabled = false;
+  genBtn.textContent = 'Generate Interior →';
+});
+
+// ── Try All Styles button ─────────────────────────────────────────────
+allBtn.addEventListener('click', async () => {
+  const url = apiInput.value.trim().replace(/\/$/, '');
+  if (!url) { alert('Enter your ngrok URL first.'); return; }
+  if (!imgB64) return;
+
+  const steps = parseInt(stepsSlider.value);
+  const styles = ['japanese', 'nordic', 'industrial'];
+  genBtn.disabled = true; allBtn.disabled = true;
+  allBtn.textContent = 'Generating 1/3...';
+  resultPh.style.display = 'none'; timeBadge.style.display = 'none';
+  depthBtn.style.display = 'none'; dlBtn.style.display = 'none';
+
+  let lastData = null;
+  for (let i = 0; i < styles.length; i++) {
+    allBtn.textContent = `Generating ${i+1}/3... (${styles[i]})`;
+    startLoader(steps);
+    try {
+      const data = await runGenerate(styles[i]);
+      stopLoader(steps);
+      const secs = data.gen_time != null ? data.gen_time.toFixed(1) : '—';
+      addHistory('data:image/jpeg;base64,' + data.image, styles[i], secs,
+                 data.depth_map ? 'data:image/jpeg;base64,' + data.depth_map : null);
+      lastData = { data, style: styles[i], secs };
+    } catch (err) {
+      stopLoader(steps);
+      console.error(`${styles[i]} failed:`, err.message);
+    }
+  }
+
+  // Show the last result in the main panel
+  if (lastData) {
+    resultImg.src = 'data:image/jpeg;base64,' + lastData.data.image;
+    resultImg.style.display = 'block';
+    if (lastData.data.depth_map) {
+      depthB64 = lastData.data.depth_map;
+      depthImg.src = 'data:image/jpeg;base64,' + lastData.data.depth_map;
+      depthBtn.style.display = 'flex';
+    }
+    timeBadge.textContent = lastData.secs + 's'; timeBadge.style.display = '';
+    dlBtn.style.display = 'flex'; pipeTime.textContent = lastData.secs + 's';
+    cmpBefore.src = origImg.src; cmpAfterImg.src = resultImg.src;
+    $('cmpStyleLabel').textContent = lastData.style;
+    viewRow.classList.add('show');
+  }
+
+  allBtn.textContent = '⚡ Try All 3 Styles';
+  genBtn.disabled = false; allBtn.disabled = false;
+});
+</script>
+</body>
+</html>
